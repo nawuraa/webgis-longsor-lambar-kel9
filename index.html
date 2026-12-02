@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebGIS Kerentanan Tanah Longsor — Kab. Lampung Barat (IK-09)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- HEADER -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="badge-group">IK-09</span>
+      <div>
+        <h1>WebGIS Zonasi Kerentanan Tanah Longsor</h1>
+        <p class="subtitle">Kabupaten Lampung Barat (15 Kecamatan) &bull; Data Dinamis: <strong>Titik Kejadian Longsor (2021–2023)</strong> &bull; <span id="dbStatusBadge">Memuat DB...</span></p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="btnTambahKejadian" class="btn btn-primary">+ Tambah Kejadian</button>
+      <button id="btnResetDB" class="btn btn-outline">Reset DB</button>
+    </div>
+  </header>
+
+  <!-- KONTEN UTAMA -->
+  <main class="main-grid">
+    <!-- AREA PETA -->
+    <section class="map-box">
+      <div class="layer-control-card">
+        <div class="card-head">
+          <span>Peta &amp; Layer (P1–P6)</span>
+          <button id="btnToggleLayer" class="icon-btn" title="Tutup/Buka">−</button>
+        </div>
+        <div id="layerBody" class="card-body">
+          <label for="selectPeta">Pilih Peta (Rencana Peta IK-09):</label>
+          <select id="selectPeta" class="input">
+            <option value="P4" selected>P4 — Zonasi Kerentanan Tanah Longsor</option>
+            <option value="P1">P1 — Lokasi Penelitian (15 Kecamatan)</option>
+            <option value="P2">P2 — Jenis Tutupan Lahan (2019)</option>
+            <option value="P3">P3 — Klasifikasi Kemiringan Lereng</option>
+            <option value="P5">P5 — Kejadian Tanah Longsor (2021–2023)</option>
+            <option value="P6">P6 — Kepadatan Penduduk</option>
+          </select>
+
+          <label class="check-row">
+            <input type="checkbox" id="chkTitik" checked />
+            <span>Tampilkan Titik Longsor (<strong id="lblCountTitik">0</strong>)</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="chkBatas" checked />
+            <span>Tampilkan Batas &amp; Label Kecamatan</span>
+          </label>
+
+          <label for="selectBasemap">Peta Dasar (Basemap):</label>
+          <select id="selectBasemap" class="input">
+            <option value="osm" selected>OpenStreetMap</option>
+            <option value="sat">Citra Satelit (Esri Imagery)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="map"></div>
+
+      <!-- Banner Pilih Koordinat di Peta -->
+      <div id="pickBanner" class="pick-banner hidden">
+        <span>Klik lokasi pada peta Lampung Barat untuk mengisi koordinat...</span>
+        <button id="btnBatalPick" class="btn btn-sm btn-outline">Batal</button>
+      </div>
+
+      <!-- Slider Waktu P5 -->
+      <div class="time-bar">
+        <span class="time-label">Filter Tahun Kejadian (P5): <strong id="lblTahunAktif">Semua (2021–2023)</strong></span>
+        <div id="yearButtons" class="year-buttons"></div>
+      </div>
+
+      <!-- Legenda Dinamis -->
+      <div id="legendBox" class="legend-box"></div>
+    </section>
+
+    <!-- SIDEBAR KANAN -->
+    <aside class="sidebar">
+      <nav class="tabs">
+        <button class="tab-btn active" data-tab="tab-data">Titik Dinamis (<span id="tabDataCount">0</span>)</button>
+        <button class="tab-btn" data-tab="tab-analisis">Analisis Spasial</button>
+        <button class="tab-btn" data-tab="tab-grafik">Ringkasan</button>
+        <button class="tab-btn" data-tab="tab-info">Info &amp; Sumber</button>
+      </nav>
+
+      <!-- TAB 1: DAFTAR DATA DINAMIS TITIK LONGSOR (TAMBAH / UBAH / HAPUS) -->
+      <div id="tab-data" class="tab-panel active">
+        <div class="panel-card" style="background:#fef2f2;border-color:#fecaca;">
+          <h3>Data Dinamis Utama: Titik Kejadian Longsor</h3>
+          <p class="muted">Data titik kejadian longsor (2021–2023) dimuat langsung dari database SQL dan dapat ditambah, diubah, maupun dihapus lewat web.</p>
+        </div>
+        <div class="filter-row">
+          <input type="text" id="cariKejadian" class="input" placeholder="Cari pekon, lokasi, kecamatan..." />
+          <select id="filterKecData" class="input">
+            <option value="">Semua Kecamatan</option>
+          </select>
+        </div>
+        <div id="daftarKejadian" class="list-wrap"></div>
+      </div>
+
+      <!-- TAB 2: ANALISIS & QUERY SPASIAL -->
+      <div id="tab-analisis" class="tab-panel">
+        <div class="panel-card">
+          <h3>1. Query Titik dalam Wilayah Kecamatan</h3>
+          <p class="muted">Menghitung jumlah titik kejadian longsor di dalam poligon kecamatan (Point-in-Polygon) serta tingkat kerentanan wilayah.</p>
+          <label for="queryKecSelect">Pilih Kecamatan:</label>
+          <select id="queryKecSelect" class="input"></select>
+          <div id="hasilQueryKec" class="result-box"></div>
+        </div>
+
+        <div class="panel-card">
+          <h3>2. Cek Kejadian Longsor Terdekat (Nearest)</h3>
+          <p class="muted">Klik lokasi mana saja di peta untuk menghitung jarak (km) ke 3 titik kejadian longsor terdekat dari database.</p>
+          <div class="btn-row">
+            <button id="btnModeNearest" class="btn btn-primary btn-sm">Klik Lokasi di Peta</button>
+            <button id="btnClearNearest" class="btn btn-outline-dark btn-sm">Bersihkan</button>
+          </div>
+          <div id="hasilNearest" class="result-box hidden"></div>
+        </div>
+
+        <div class="panel-card">
+          <h3>3. Analisis Buffer / Radius Longsor</h3>
+          <p class="muted">Membuat radius di sekitar titik kejadian longsor dan menghitung kejadian lain di dalam radius tersebut.</p>
+          <label for="bufTitikSelect">Pilih Titik Kejadian Longsor:</label>
+          <select id="bufTitikSelect" class="input"></select>
+          <label for="bufRadiusSelect">Radius Buffer:</label>
+          <select id="bufRadiusSelect" class="input">
+            <option value="1">1 km</option>
+            <option value="2" selected>2 km</option>
+            <option value="5">5 km</option>
+          </select>
+          <div class="btn-row">
+            <button id="btnHitungBuffer" class="btn btn-primary btn-sm">Buat Buffer</button>
+            <button id="btnHapusBuffer" class="btn btn-outline-dark btn-sm">Bersihkan</button>
+          </div>
+          <div id="hasilBuffer" class="result-box hidden"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: RINGKASAN & GRAFIK -->
+      <div id="tab-grafik" class="tab-panel">
+        <div class="kpi-row">
+          <div class="kpi-box">
+            <span>Total Kejadian</span>
+            <strong id="kpiTotal">0</strong>
+          </div>
+          <div class="kpi-box">
+            <span>Kecamatan Terbanyak</span>
+            <strong id="kpiKecTop" class="sm">-</strong>
+          </div>
+        </div>
+        <div class="panel-card">
+          <h3>Jumlah Kejadian per Tahun</h3>
+          <canvas id="chartTahun" height="160"></canvas>
+        </div>
+        <div class="panel-card">
+          <h3>Jumlah Kejadian per Kecamatan</h3>
+          <canvas id="chartKecamatan" height="220"></canvas>
+        </div>
+      </div>
+
+      <!-- TAB 4: INFO & SUMBER DATA -->
+      <div id="tab-info" class="tab-panel">
+        <div class="panel-card">
+          <h3>Identitas Kelompok IK-09</h3>
+          <p><strong>Tema:</strong> Pemetaan Zonasi Kerentanan dan Risiko Tanah Longsor di Kabupaten Lampung Barat</p>
+          <p><strong>Anggota:</strong> Reggy Desvita Kamal, Naura Azura Grahyta M, Kamila Putri Hasan</p>
+          <p><strong>Sistem Koordinat:</strong> WGS 84 (EPSG:4326)</p>
+        </div>
+        <div class="panel-card">
+          <h3>Sumber Data Spasial</h3>
+          <ul class="src-list">
+            <li><strong>P1 Batas Administrasi:</strong> Satu Data Indonesia / BIG (15 Kecamatan Kab. Lampung Barat)</li>
+            <li><strong>P2 Tutupan Lahan:</strong> Indonesia Geospasial — Tuplah Lampung 2019</li>
+            <li><strong>P3 Kemiringan Lereng:</strong> Indonesia Geospasial — Kelas Lereng Lampung (DEM SRTM 30m)</li>
+            <li><strong>P4 Kerentanan Longsor:</strong> Weighted Overlay (Lereng, Jenis Tanah FAO DSMW, Tutupan Lahan, Curah Hujan CHIRPS v3.0 2021–2023)</li>
+            <li><strong>P5 Titik Longsor:</strong> Berita Media &amp; Rekap BPBD Lampung Barat (2021–2023), dikelola dinamis di database SQL</li>
+            <li><strong>P6 Kepadatan Penduduk:</strong> Dukcapil 2023 &amp; BPS Kab. Lampung Barat</li>
+          </ul>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- MODAL FORM TAMBAH / UBAH KEJADIAN -->
+  <div id="modalForm" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modalTitle">Tambah Kejadian Tanah Longsor</h2>
+        <button id="btnTutupModal" class="icon-btn">&times;</button>
+      </div>
+      <form id="formKejadian" class="form-grid">
+        <input type="hidden" id="inpId" />
+        <div class="two-col">
+          <div>
+            <label for="inpTanggal">Tanggal Kejadian *</label>
+            <input type="date" id="inpTanggal" required value="2023-12-15" />
+          </div>
+          <div>
+            <label for="inpKecamatan">Kecamatan *</label>
+            <select id="inpKecamatan" required></select>
+          </div>
+        </div>
+        <div class="two-col">
+          <div>
+            <label for="inpPekon">Pekon / Kelurahan *</label>
+            <input type="text" id="inpPekon" required placeholder="Contoh: Kubu Perahu" />
+          </div>
+          <div>
+            <label for="inpRumah">Rumah Terdampak</label>
+            <input type="number" id="inpRumah" min="0" value="0" />
+          </div>
+        </div>
+        <div>
+          <label for="inpLokasi">Lokasi Rinci *</label>
+          <input type="text" id="inpLokasi" required placeholder="Contoh: Jl. Lintas Liwa–Krui KM 5" />
+        </div>
+        <div>
+          <label for="inpDampak">Deskripsi Dampak *</label>
+          <textarea id="inpDampak" rows="2" required placeholder="Uraikan dampak kejadian longsor..."></textarea>
+        </div>
+        <div class="two-col">
+          <div>
+            <label for="inpLat">Latitude *</label>
+            <input type="number" id="inpLat" step="0.000001" required value="-5.068000" />
+          </div>
+          <div>
+            <label for="inpLon">Longitude *</label>
+            <input type="number" id="inpLon" step="0.000001" required value="104.055000" />
+          </div>
+        </div>
+        <div class="pick-row">
+          <button type="button" id="btnPickMap" class="btn btn-outline-dark btn-sm">Pilih Titik di Peta</button>
+          <span class="muted">Klik untuk menentukan koordinat langsung di peta.</span>
+        </div>
+        <div>
+          <label for="inpSumber">URL Sumber Berita / BPBD</label>
+          <input type="url" id="inpSumber" placeholder="https://lampungbaratkab.go.id/..." />
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="btnBatalModal" class="btn btn-outline-dark">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan ke Database</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- SCRIPT -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
